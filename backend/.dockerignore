@@ -1,0 +1,7 @@
+.gradle
+build
+bin
+.git
+Dockerfile
+.dockerignore
+HELP.md
