@@ -48,6 +48,40 @@ export interface ListTodosParams {
   sortDirection?: SortDirection;
 }
 
+export interface User {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  username: string;
+  displayName: string;
+  password: string;
+}
+
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresAt: string;
+}
+
+export interface UpdateProfileRequest {
+  displayName: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface FieldError {
   field: string;
   message: string;

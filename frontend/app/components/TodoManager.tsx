@@ -20,7 +20,7 @@ import {
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import type { SortOrder } from "antd/es/table/interface";
 import type { ColumnsType } from "antd/es/table";
-import { ApiError, todoApi } from "@/lib/api";
+import { ApiError, AuthExpiredError, todoApi } from "@/lib/api";
 import {
   DEFAULT_PAGE_SIZE,
   PRIORITY_COLORS,
@@ -105,6 +105,9 @@ export default function TodoManager() {
         setError(null);
       } catch (cause) {
         if (!active) {
+          return;
+        }
+        if (cause instanceof AuthExpiredError) {
           return;
         }
         setError(

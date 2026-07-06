@@ -1,15 +1,23 @@
 import type {
+  ChangePasswordRequest,
   CreateTodoRequest,
   ErrorResponse,
   ListTodosParams,
+  LoginRequest,
   PageResponse,
+  RegisterRequest,
   Todo,
+  TokenResponse,
+  UpdateProfileRequest,
   UpdateTodoRequest,
+  User,
 } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 const TODOS_PATH = "/api/todos";
+const AUTH_PATH = "/api/auth";
+const USERS_ME_PATH = "/api/users/me";
 
 /**
  * Error carrying the structured payload returned by the backend so callers can
@@ -27,6 +35,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Raised when a protected request returns 401 and the refresh attempt fails,
+ * signalling that the session has expired and the app must return to login.
+ */
+export class AuthExpiredError extends ApiError {
+  constructor(payload: ErrorResponse | null) {
+    super(401, "Your session has expired. Please sign in again.", payload);
+    this.name = "AuthExpiredError";
+  }
+}
+
 async function parseError(response: Response): Promise<ApiError> {
   let payload: ErrorResponse | null = null;
   try {
@@ -38,19 +57,90 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, message, payload);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let accessToken: string | null = null;
+
+type AuthExpiredHandler = () => void;
+
+let onAuthExpired: AuthExpiredHandler | null = null;
+
+/**
+ * Registers a subscriber invoked when a protected request fails to refresh a
+ * 401, letting the app clear its authenticated session and redirect to login.
+ * Returns an unsubscribe function.
+ */
+export function setOnAuthExpired(handler: AuthExpiredHandler | null): () => void {
+  onAuthExpired = handler;
+  return () => {
+    if (onAuthExpired === handler) {
+      onAuthExpired = null;
+    }
+  };
+}
+
+/** Stores the access token in memory only, keeping it out of persistent browser storage. */
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+async function rawFetch(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+  return fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  try {
+    const response = await rawFetch(`${AUTH_PATH}/refresh`, { method: "POST" });
+    if (!response.ok) {
+      accessToken = null;
+      return false;
+    }
+    const body = (await response.json()) as TokenResponse;
+    accessToken = body.accessToken;
+    return true;
+  } catch {
+    accessToken = null;
+    return false;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...init?.headers,
-      },
-      cache: "no-store",
-    });
+    response = await rawFetch(path, init);
   } catch {
     throw new ApiError(0, "Unable to reach the server. Check your connection and try again.", null);
+  }
+
+  if (response.status === 401 && !path.startsWith(AUTH_PATH)) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      try {
+        response = await rawFetch(path, init);
+      } catch {
+        throw new ApiError(
+          0,
+          "Unable to reach the server. Check your connection and try again.",
+          null
+        );
+      }
+    } else {
+      const expired = await parseError(response);
+      onAuthExpired?.();
+      throw new AuthExpiredError(expired.payload);
+    }
   }
 
   if (!response.ok) {
@@ -121,6 +211,54 @@ export const todoApi = {
   remove(id: string): Promise<void> {
     return request<void>(`${TODOS_PATH}/${id}`, {
       method: "DELETE",
+    });
+  },
+};
+
+export const authApi = {
+  register(body: RegisterRequest): Promise<User> {
+    return request<User>(`${AUTH_PATH}/register`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  async login(body: LoginRequest): Promise<TokenResponse> {
+    const token = await request<TokenResponse>(`${AUTH_PATH}/login`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    accessToken = token.accessToken;
+    return token;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request<void>(`${AUTH_PATH}/logout`, { method: "POST" });
+    } finally {
+      accessToken = null;
+    }
+  },
+
+  refresh(): Promise<boolean> {
+    return refreshAccessToken();
+  },
+
+  getProfile(): Promise<User> {
+    return request<User>(USERS_ME_PATH);
+  },
+
+  updateProfile(body: UpdateProfileRequest): Promise<User> {
+    return request<User>(USERS_ME_PATH, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  },
+
+  changePassword(body: ChangePasswordRequest): Promise<void> {
+    return request<void>(`${USERS_ME_PATH}/password`, {
+      method: "PUT",
+      body: JSON.stringify(body),
     });
   },
 };
