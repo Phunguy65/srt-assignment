@@ -37,13 +37,13 @@ public class TodoRepositoryAdapter implements TodoRepository {
   }
 
   @Override
-  public Optional<Todo> findById(UUID id) {
-    return jpaRepository.findById(id).map(TodoRepositoryAdapter::toDomain);
+  public Optional<Todo> findByIdAndOwnerId(UUID id, UUID ownerId) {
+    return jpaRepository.findByIdAndOwnerId(id, ownerId).map(TodoRepositoryAdapter::toDomain);
   }
 
   @Override
-  public boolean existsById(UUID id) {
-    return jpaRepository.existsById(id);
+  public boolean existsByIdAndOwnerId(UUID id, UUID ownerId) {
+    return jpaRepository.existsByIdAndOwnerId(id, ownerId);
   }
 
   @Override
@@ -54,7 +54,8 @@ public class TodoRepositoryAdapter implements TodoRepository {
   @Override
   public PageResult<Todo> search(TodoQuery query) {
     Specification<TodoJpaEntity> specification =
-        TodoSpecifications.hasStatus(query.status())
+        TodoSpecifications.hasOwner(query.ownerId())
+            .and(TodoSpecifications.hasStatus(query.status()))
             .and(TodoSpecifications.hasPriority(query.priority()))
             .and(TodoSpecifications.titleContainsIgnoreCase(query.search()));
 
@@ -76,6 +77,7 @@ public class TodoRepositoryAdapter implements TodoRepository {
   private static TodoJpaEntity toEntity(Todo todo) {
     return new TodoJpaEntity(
         todo.getId(),
+        todo.getOwnerId(),
         todo.getTitle(),
         todo.getDescription(),
         todo.getStatus(),
@@ -88,6 +90,7 @@ public class TodoRepositoryAdapter implements TodoRepository {
   private static Todo toDomain(TodoJpaEntity entity) {
     return Todo.restore(
         entity.getId(),
+        entity.getOwnerId(),
         entity.getTitle(),
         entity.getDescription(),
         entity.getStatus(),

@@ -5,5 +5,5 @@ import java.util.UUID;
 
 public interface ToggleTodoStatus {
 
-  Todo toggle(UUID id);
+  Todo toggle(UUID id, UUID ownerId);
 }

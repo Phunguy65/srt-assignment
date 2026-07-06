@@ -12,9 +12,9 @@ public interface TodoRepository {
 
   Todo save(Todo todo);
 
-  Optional<Todo> findById(UUID id);
+  Optional<Todo> findByIdAndOwnerId(UUID id, UUID ownerId);
 
-  boolean existsById(UUID id);
+  boolean existsByIdAndOwnerId(UUID id, UUID ownerId);
 
   void deleteById(UUID id);
 

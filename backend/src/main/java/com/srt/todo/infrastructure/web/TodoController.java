@@ -12,6 +12,7 @@ import com.srt.todo.domain.model.TodoStatus;
 import com.srt.todo.domain.port.PageResult;
 import com.srt.todo.domain.port.SortDirection;
 import com.srt.todo.domain.port.TodoQuery;
+import com.srt.todo.infrastructure.security.CurrentUserResolver;
 import com.srt.todo.infrastructure.web.dto.CreateTodoRequest;
 import com.srt.todo.infrastructure.web.dto.PageResponse;
 import com.srt.todo.infrastructure.web.dto.TodoResponse;
@@ -43,6 +44,7 @@ public class TodoController {
   private final UpdateTodo updateTodo;
   private final ToggleTodoStatus toggleTodoStatus;
   private final DeleteTodo deleteTodo;
+  private final CurrentUserResolver currentUserResolver;
 
   public TodoController(
       CreateTodo createTodo,
@@ -50,13 +52,15 @@ public class TodoController {
       ListTodos listTodos,
       UpdateTodo updateTodo,
       ToggleTodoStatus toggleTodoStatus,
-      DeleteTodo deleteTodo) {
+      DeleteTodo deleteTodo,
+      CurrentUserResolver currentUserResolver) {
     this.createTodo = createTodo;
     this.getTodo = getTodo;
     this.listTodos = listTodos;
     this.updateTodo = updateTodo;
     this.toggleTodoStatus = toggleTodoStatus;
     this.deleteTodo = deleteTodo;
+    this.currentUserResolver = currentUserResolver;
   }
 
   @GetMapping
@@ -67,42 +71,54 @@ public class TodoController {
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "10") int size,
       @RequestParam(defaultValue = "createdAt,desc") String sort) {
-    TodoQuery query = buildQuery(status, priority, search, page, size, sort);
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    TodoQuery query = buildQuery(ownerId, status, priority, search, page, size, sort);
     PageResult<Todo> result = listTodos.list(query);
     return TodoWebMapper.toResponse(result);
   }
 
   @GetMapping("/{id}")
   public TodoResponse getById(@PathVariable UUID id) {
-    return TodoWebMapper.toResponse(getTodo.getById(id));
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    return TodoWebMapper.toResponse(getTodo.getByIdForOwner(id, ownerId));
   }
 
   @PostMapping
   public ResponseEntity<TodoResponse> create(@Valid @RequestBody CreateTodoRequest request) {
-    Todo created = createTodo.create(TodoWebMapper.toCommand(request));
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    Todo created = createTodo.create(TodoWebMapper.toCommand(ownerId, request));
     return ResponseEntity.created(URI.create("/api/todos/" + created.getId()))
         .body(TodoWebMapper.toResponse(created));
   }
 
   @PutMapping("/{id}")
   public TodoResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateTodoRequest request) {
-    Todo updated = updateTodo.update(id, TodoWebMapper.toCommand(request));
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    Todo updated = updateTodo.update(id, TodoWebMapper.toCommand(ownerId, request));
     return TodoWebMapper.toResponse(updated);
   }
 
   @PatchMapping("/{id}/status")
   public TodoResponse toggleStatus(@PathVariable UUID id) {
-    return TodoWebMapper.toResponse(toggleTodoStatus.toggle(id));
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    return TodoWebMapper.toResponse(toggleTodoStatus.toggle(id, ownerId));
   }
 
   @DeleteMapping("/{id}")
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
-    deleteTodo.delete(id);
+    UUID ownerId = currentUserResolver.requireCurrentUserId();
+    deleteTodo.delete(id, ownerId);
     return ResponseEntity.noContent().build();
   }
 
   private static TodoQuery buildQuery(
-      TodoStatus status, Priority priority, String search, int page, int size, String sort) {
+      UUID ownerId,
+      TodoStatus status,
+      Priority priority,
+      String search,
+      int page,
+      int size,
+      String sort) {
     String sortField = "createdAt";
     SortDirection sortDirection = SortDirection.DESC;
     if (sort != null && !sort.isBlank()) {
@@ -112,6 +128,6 @@ public class TodoController {
         sortDirection = SortDirection.ASC;
       }
     }
-    return new TodoQuery(status, priority, search, page, size, sortField, sortDirection);
+    return new TodoQuery(ownerId, status, priority, search, page, size, sortField, sortDirection);
   }
 }

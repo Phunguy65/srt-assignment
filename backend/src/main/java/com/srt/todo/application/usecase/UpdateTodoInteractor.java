@@ -20,7 +20,10 @@ public class UpdateTodoInteractor implements UpdateTodo {
 
   @Override
   public Todo update(UUID id, UpdateTodoCommand command) {
-    Todo todo = repository.findById(id).orElseThrow(() -> new TodoNotFoundException(id));
+    Todo todo =
+        repository
+            .findByIdAndOwnerId(id, command.ownerId())
+            .orElseThrow(() -> new TodoNotFoundException(id));
     todo.update(
         command.title(),
         command.description(),

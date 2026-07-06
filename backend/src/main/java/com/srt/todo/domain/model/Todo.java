@@ -16,6 +16,7 @@ public final class Todo {
   private static final int DESCRIPTION_MAX_LENGTH = 2000;
 
   private final UUID id;
+  private final UUID ownerId;
   private String title;
   private String description;
   private TodoStatus status;
@@ -26,6 +27,7 @@ public final class Todo {
 
   private Todo(
       UUID id,
+      UUID ownerId,
       String title,
       String description,
       TodoStatus status,
@@ -34,6 +36,7 @@ public final class Todo {
       Instant createdAt,
       Instant updatedAt) {
     this.id = id;
+    this.ownerId = ownerId;
     this.title = title;
     this.description = description;
     this.status = status;
@@ -46,6 +49,7 @@ public final class Todo {
   /** Rehydrates a Todo from persisted state without mutating timestamps. */
   public static Todo restore(
       UUID id,
+      UUID ownerId,
       String title,
       String description,
       TodoStatus status,
@@ -53,17 +57,27 @@ public final class Todo {
       LocalDate dueDate,
       Instant createdAt,
       Instant updatedAt) {
-    return new Todo(id, title, description, status, priority, dueDate, createdAt, updatedAt);
+    return new Todo(
+        id, ownerId, title, description, status, priority, dueDate, createdAt, updatedAt);
   }
 
-  /** Creates a new Todo with a generated id, default status TODO, and matching timestamps. */
+  /**
+   * Creates a new Todo owned by the given user with a generated id, default status TODO, and
+   * matching timestamps.
+   */
   public static Todo create(
-      String title, String description, Priority priority, LocalDate dueDate, Instant now) {
+      UUID ownerId,
+      String title,
+      String description,
+      Priority priority,
+      LocalDate dueDate,
+      Instant now) {
     String normalizedTitle = validateTitle(title);
     String normalizedDescription = validateDescription(description);
     Priority effectivePriority = priority == null ? Priority.MEDIUM : priority;
     return new Todo(
         UUID.randomUUID(),
+        requireOwner(ownerId),
         normalizedTitle,
         normalizedDescription,
         TodoStatus.TODO,
@@ -95,6 +109,13 @@ public final class Todo {
     this.updatedAt = now;
   }
 
+  private static UUID requireOwner(UUID ownerId) {
+    if (ownerId == null) {
+      throw new InvalidTodoException("Owner must not be null");
+    }
+    return ownerId;
+  }
+
   private static String validateTitle(String title) {
     if (title == null || title.isBlank()) {
       throw new InvalidTodoException("Title must not be blank");
@@ -119,6 +140,10 @@ public final class Todo {
 
   public UUID getId() {
     return id;
+  }
+
+  public UUID getOwnerId() {
+    return ownerId;
   }
 
   public String getTitle() {

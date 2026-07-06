@@ -5,5 +5,5 @@ import java.util.UUID;
 
 public interface GetTodo {
 
-  Todo getById(UUID id);
+  Todo getByIdForOwner(UUID id, UUID ownerId);
 }

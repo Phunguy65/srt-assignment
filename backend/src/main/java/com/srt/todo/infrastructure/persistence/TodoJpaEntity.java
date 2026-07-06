@@ -24,6 +24,9 @@ public class TodoJpaEntity {
   @Column(nullable = false, updatable = false)
   private UUID id;
 
+  @Column(name = "owner_id", nullable = false, updatable = false)
+  private UUID ownerId;
+
   @Column(nullable = false, length = 200)
   private String title;
 
@@ -51,6 +54,7 @@ public class TodoJpaEntity {
 
   public TodoJpaEntity(
       UUID id,
+      UUID ownerId,
       String title,
       String description,
       TodoStatus status,
@@ -59,6 +63,7 @@ public class TodoJpaEntity {
       Instant createdAt,
       Instant updatedAt) {
     this.id = id;
+    this.ownerId = ownerId;
     this.title = title;
     this.description = description;
     this.status = status;
@@ -70,6 +75,10 @@ public class TodoJpaEntity {
 
   public UUID getId() {
     return id;
+  }
+
+  public UUID getOwnerId() {
+    return ownerId;
   }
 
   public String getTitle() {

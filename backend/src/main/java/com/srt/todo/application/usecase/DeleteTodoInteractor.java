@@ -14,8 +14,8 @@ public class DeleteTodoInteractor implements DeleteTodo {
   }
 
   @Override
-  public void delete(UUID id) {
-    if (!repository.existsById(id)) {
+  public void delete(UUID id, UUID ownerId) {
+    if (!repository.existsByIdAndOwnerId(id, ownerId)) {
       throw new TodoNotFoundException(id);
     }
     repository.deleteById(id);

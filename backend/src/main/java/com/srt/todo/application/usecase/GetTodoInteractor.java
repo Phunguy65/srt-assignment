@@ -15,7 +15,9 @@ public class GetTodoInteractor implements GetTodo {
   }
 
   @Override
-  public Todo getById(UUID id) {
-    return repository.findById(id).orElseThrow(() -> new TodoNotFoundException(id));
+  public Todo getByIdForOwner(UUID id, UUID ownerId) {
+    return repository
+        .findByIdAndOwnerId(id, ownerId)
+        .orElseThrow(() -> new TodoNotFoundException(id));
   }
 }

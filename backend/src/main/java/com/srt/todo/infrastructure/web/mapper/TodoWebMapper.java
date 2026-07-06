@@ -8,19 +8,21 @@ import com.srt.todo.infrastructure.web.dto.CreateTodoRequest;
 import com.srt.todo.infrastructure.web.dto.PageResponse;
 import com.srt.todo.infrastructure.web.dto.TodoResponse;
 import com.srt.todo.infrastructure.web.dto.UpdateTodoRequest;
+import java.util.UUID;
 
 /** Manual mappers converting between web DTOs, application commands, and domain types. */
 public final class TodoWebMapper {
 
   private TodoWebMapper() {}
 
-  public static CreateTodoCommand toCommand(CreateTodoRequest request) {
+  public static CreateTodoCommand toCommand(UUID ownerId, CreateTodoRequest request) {
     return new CreateTodoCommand(
-        request.title(), request.description(), request.priority(), request.dueDate());
+        ownerId, request.title(), request.description(), request.priority(), request.dueDate());
   }
 
-  public static UpdateTodoCommand toCommand(UpdateTodoRequest request) {
+  public static UpdateTodoCommand toCommand(UUID ownerId, UpdateTodoRequest request) {
     return new UpdateTodoCommand(
+        ownerId,
         request.title(),
         request.description(),
         request.status(),

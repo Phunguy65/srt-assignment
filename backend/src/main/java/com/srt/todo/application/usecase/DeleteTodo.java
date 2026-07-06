@@ -4,5 +4,5 @@ import java.util.UUID;
 
 public interface DeleteTodo {
 
-  void delete(UUID id);
+  void delete(UUID id, UUID ownerId);
 }

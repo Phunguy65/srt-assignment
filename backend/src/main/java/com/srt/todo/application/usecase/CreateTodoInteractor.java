@@ -20,6 +20,7 @@ public class CreateTodoInteractor implements CreateTodo {
   public Todo create(CreateTodoCommand command) {
     Todo todo =
         Todo.create(
+            command.ownerId(),
             command.title(),
             command.description(),
             command.priority(),

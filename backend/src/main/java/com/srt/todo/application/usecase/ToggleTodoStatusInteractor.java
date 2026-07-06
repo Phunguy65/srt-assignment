@@ -18,8 +18,9 @@ public class ToggleTodoStatusInteractor implements ToggleTodoStatus {
   }
 
   @Override
-  public Todo toggle(UUID id) {
-    Todo todo = repository.findById(id).orElseThrow(() -> new TodoNotFoundException(id));
+  public Todo toggle(UUID id, UUID ownerId) {
+    Todo todo =
+        repository.findByIdAndOwnerId(id, ownerId).orElseThrow(() -> new TodoNotFoundException(id));
     todo.toggleStatus(clock.instant());
     return repository.save(todo);
   }
