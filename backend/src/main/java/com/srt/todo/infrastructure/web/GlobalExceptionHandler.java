@@ -1,7 +1,12 @@
 package com.srt.todo.infrastructure.web;
 
+import com.srt.todo.domain.exception.DuplicateUserException;
+import com.srt.todo.domain.exception.InvalidCredentialsException;
 import com.srt.todo.domain.exception.InvalidTodoException;
+import com.srt.todo.domain.exception.InvalidUserException;
 import com.srt.todo.domain.exception.TodoNotFoundException;
+import com.srt.todo.domain.exception.UserNotFoundException;
+import com.srt.todo.infrastructure.security.InvalidTokenException;
 import com.srt.todo.infrastructure.web.dto.ErrorResponse;
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +36,26 @@ public class GlobalExceptionHandler {
     return build(HttpStatus.BAD_REQUEST, ex.getMessage(), List.of());
   }
 
+  @ExceptionHandler(InvalidUserException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidUser(InvalidUserException ex) {
+    return build(HttpStatus.BAD_REQUEST, ex.getMessage(), List.of());
+  }
+
+  @ExceptionHandler(DuplicateUserException.class)
+  public ResponseEntity<ErrorResponse> handleDuplicateUser(DuplicateUserException ex) {
+    return build(HttpStatus.CONFLICT, ex.getMessage(), List.of());
+  }
+
+  @ExceptionHandler(InvalidCredentialsException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
+    return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), List.of());
+  }
+
+  @ExceptionHandler(InvalidTokenException.class)
+  public ResponseEntity<ErrorResponse> handleInvalidToken(InvalidTokenException ex) {
+    return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), List.of());
+  }
+
   @ExceptionHandler({
     HttpMessageNotReadableException.class,
     MethodArgumentTypeMismatchException.class
@@ -44,6 +69,11 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(TodoNotFoundException.class)
   public ResponseEntity<ErrorResponse> handleNotFound(TodoNotFoundException ex) {
+    return build(HttpStatus.NOT_FOUND, ex.getMessage(), List.of());
+  }
+
+  @ExceptionHandler(UserNotFoundException.class)
+  public ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException ex) {
     return build(HttpStatus.NOT_FOUND, ex.getMessage(), List.of());
   }
 
