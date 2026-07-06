@@ -20,6 +20,12 @@ server:
 todo:
   cors:
     allowed-origin: ${TODO_CORS_ALLOWED_ORIGIN:http://localhost:3000}
+    allow-credentials: ${TODO_CORS_ALLOW_CREDENTIALS:true}
+
+jwt:
+  secret: ${JWT_SECRET:change-me-in-production-this-is-a-dev-only-secret-key-256bits}
+  access-ttl: ${JWT_ACCESS_TTL:PT15M}
+  refresh-ttl: ${JWT_REFRESH_TTL:P7D}
 
 management:
   endpoints:

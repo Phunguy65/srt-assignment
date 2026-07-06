@@ -15,3 +15,9 @@ spring:
 todo:
   cors:
     allowed-origin: http://localhost:3000
+    allow-credentials: true
+
+jwt:
+  secret: test-secret-key-for-hs256-signing-must-be-at-least-256-bits-long
+  access-ttl: PT15M
+  refresh-ttl: P7D
