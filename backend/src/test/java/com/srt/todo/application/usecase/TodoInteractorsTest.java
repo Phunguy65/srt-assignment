@@ -31,6 +31,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class TodoInteractorsTest {
 
   private static final Instant FIXED_NOW = Instant.parse("2026-01-01T00:00:00Z");
+  private static final UUID OWNER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+  private static final UUID OTHER_OWNER_ID =
+      UUID.fromString("00000000-0000-0000-0000-0000000000b2");
 
   @Mock private TodoRepository repository;
 
@@ -42,16 +45,18 @@ class TodoInteractorsTest {
   }
 
   @Test
-  void createPersistsTodoWithDefaultStatusAndTimestamps() {
+  void createPersistsTodoWithOwnerDefaultStatusAndTimestamps() {
     CreateTodoInteractor interactor = new CreateTodoInteractor(repository, clock);
     when(repository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
     Todo result =
-        interactor.create(new CreateTodoCommand("Write report", "Quarterly", Priority.HIGH, null));
+        interactor.create(
+            new CreateTodoCommand(OWNER_ID, "Write report", "Quarterly", Priority.HIGH, null));
 
     ArgumentCaptor<Todo> captor = ArgumentCaptor.forClass(Todo.class);
     verify(repository).save(captor.capture());
     Todo saved = captor.getValue();
+    assertThat(saved.getOwnerId()).isEqualTo(OWNER_ID);
     assertThat(saved.getStatus()).isEqualTo(TodoStatus.TODO);
     assertThat(saved.getPriority()).isEqualTo(Priority.HIGH);
     assertThat(saved.getCreatedAt()).isEqualTo(FIXED_NOW);
@@ -64,7 +69,7 @@ class TodoInteractorsTest {
     CreateTodoInteractor interactor = new CreateTodoInteractor(repository, clock);
     when(repository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-    Todo result = interactor.create(new CreateTodoCommand("Task", null, null, null));
+    Todo result = interactor.create(new CreateTodoCommand(OWNER_ID, "Task", null, null, null));
 
     assertThat(result.getPriority()).isEqualTo(Priority.MEDIUM);
   }
@@ -74,27 +79,29 @@ class TodoInteractorsTest {
     CreateTodoInteractor interactor = new CreateTodoInteractor(repository, clock);
 
     assertThatThrownBy(
-            () -> interactor.create(new CreateTodoCommand("  ", null, Priority.LOW, null)))
+            () ->
+                interactor.create(new CreateTodoCommand(OWNER_ID, "  ", null, Priority.LOW, null)))
         .isInstanceOf(InvalidTodoException.class);
     verify(repository, never()).save(any());
   }
 
   @Test
-  void getByIdReturnsExistingTodo() {
+  void getByIdForOwnerReturnsExistingTodo() {
     GetTodoInteractor interactor = new GetTodoInteractor(repository);
     Todo todo = sampleTodo();
-    when(repository.findById(todo.getId())).thenReturn(Optional.of(todo));
+    when(repository.findByIdAndOwnerId(todo.getId(), OWNER_ID)).thenReturn(Optional.of(todo));
 
-    assertThat(interactor.getById(todo.getId())).isEqualTo(todo);
+    assertThat(interactor.getByIdForOwner(todo.getId(), OWNER_ID)).isEqualTo(todo);
   }
 
   @Test
-  void getByIdThrowsWhenMissing() {
+  void getByIdForOwnerThrowsWhenNotOwnedOrMissing() {
     GetTodoInteractor interactor = new GetTodoInteractor(repository);
     UUID id = UUID.randomUUID();
-    when(repository.findById(id)).thenReturn(Optional.empty());
+    when(repository.findByIdAndOwnerId(id, OTHER_OWNER_ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> interactor.getById(id)).isInstanceOf(TodoNotFoundException.class);
+    assertThatThrownBy(() -> interactor.getByIdForOwner(id, OTHER_OWNER_ID))
+        .isInstanceOf(TodoNotFoundException.class);
   }
 
   @Test
@@ -102,13 +109,14 @@ class TodoInteractorsTest {
     Clock laterClock = Clock.fixed(Instant.parse("2026-02-02T00:00:00Z"), ZoneOffset.UTC);
     UpdateTodoInteractor interactor = new UpdateTodoInteractor(repository, laterClock);
     Todo todo = sampleTodo();
-    when(repository.findById(todo.getId())).thenReturn(Optional.of(todo));
+    when(repository.findByIdAndOwnerId(todo.getId(), OWNER_ID)).thenReturn(Optional.of(todo));
     when(repository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
     Todo result =
         interactor.update(
             todo.getId(),
-            new UpdateTodoCommand("Updated", "New desc", TodoStatus.DONE, Priority.LOW, null));
+            new UpdateTodoCommand(
+                OWNER_ID, "Updated", "New desc", TodoStatus.DONE, Priority.LOW, null));
 
     assertThat(result.getTitle()).isEqualTo("Updated");
     assertThat(result.getStatus()).isEqualTo(TodoStatus.DONE);
@@ -116,15 +124,17 @@ class TodoInteractorsTest {
   }
 
   @Test
-  void updateThrowsWhenMissing() {
+  void updateThrowsWhenNotOwnedOrMissing() {
     UpdateTodoInteractor interactor = new UpdateTodoInteractor(repository, clock);
     UUID id = UUID.randomUUID();
-    when(repository.findById(id)).thenReturn(Optional.empty());
+    when(repository.findByIdAndOwnerId(id, OWNER_ID)).thenReturn(Optional.empty());
 
     assertThatThrownBy(
             () ->
                 interactor.update(
-                    id, new UpdateTodoCommand("T", null, TodoStatus.TODO, Priority.LOW, null)))
+                    id,
+                    new UpdateTodoCommand(
+                        OWNER_ID, "T", null, TodoStatus.TODO, Priority.LOW, null)))
         .isInstanceOf(TodoNotFoundException.class);
     verify(repository, never()).save(any());
   }
@@ -133,45 +143,47 @@ class TodoInteractorsTest {
   void toggleFlipsStatus() {
     ToggleTodoStatusInteractor interactor = new ToggleTodoStatusInteractor(repository, clock);
     Todo todo = sampleTodo();
-    when(repository.findById(todo.getId())).thenReturn(Optional.of(todo));
+    when(repository.findByIdAndOwnerId(todo.getId(), OWNER_ID)).thenReturn(Optional.of(todo));
     when(repository.save(any(Todo.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-    Todo result = interactor.toggle(todo.getId());
+    Todo result = interactor.toggle(todo.getId(), OWNER_ID);
 
     assertThat(result.getStatus()).isEqualTo(TodoStatus.DONE);
   }
 
   @Test
-  void toggleThrowsWhenMissing() {
+  void toggleThrowsWhenNotOwnedOrMissing() {
     ToggleTodoStatusInteractor interactor = new ToggleTodoStatusInteractor(repository, clock);
     UUID id = UUID.randomUUID();
-    when(repository.findById(id)).thenReturn(Optional.empty());
+    when(repository.findByIdAndOwnerId(id, OWNER_ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> interactor.toggle(id)).isInstanceOf(TodoNotFoundException.class);
+    assertThatThrownBy(() -> interactor.toggle(id, OWNER_ID))
+        .isInstanceOf(TodoNotFoundException.class);
   }
 
   @Test
-  void deleteRemovesExistingTodo() {
+  void deleteRemovesOwnedTodo() {
     DeleteTodoInteractor interactor = new DeleteTodoInteractor(repository);
     UUID id = UUID.randomUUID();
-    when(repository.existsById(id)).thenReturn(true);
+    when(repository.existsByIdAndOwnerId(id, OWNER_ID)).thenReturn(true);
 
-    interactor.delete(id);
+    interactor.delete(id, OWNER_ID);
 
     verify(repository).deleteById(id);
   }
 
   @Test
-  void deleteThrowsWhenMissing() {
+  void deleteThrowsWhenNotOwnedOrMissing() {
     DeleteTodoInteractor interactor = new DeleteTodoInteractor(repository);
     UUID id = UUID.randomUUID();
-    when(repository.existsById(id)).thenReturn(false);
+    when(repository.existsByIdAndOwnerId(id, OWNER_ID)).thenReturn(false);
 
-    assertThatThrownBy(() -> interactor.delete(id)).isInstanceOf(TodoNotFoundException.class);
+    assertThatThrownBy(() -> interactor.delete(id, OWNER_ID))
+        .isInstanceOf(TodoNotFoundException.class);
     verify(repository, never()).deleteById(any());
   }
 
   private static Todo sampleTodo() {
-    return Todo.create("Sample", "desc", Priority.MEDIUM, null, FIXED_NOW);
+    return Todo.create(OWNER_ID, "Sample", "desc", Priority.MEDIUM, null, FIXED_NOW);
   }
 }

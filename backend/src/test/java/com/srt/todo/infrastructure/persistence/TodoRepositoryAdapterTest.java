@@ -24,6 +24,10 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(TodoRepositoryAdapter.class)
 class TodoRepositoryAdapterTest {
 
+  private static final UUID OWNER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+  private static final UUID OTHER_OWNER_ID =
+      UUID.fromString("00000000-0000-0000-0000-0000000000b2");
+
   @Autowired private TodoRepositoryAdapter adapter;
 
   private Instant base;
@@ -31,45 +35,73 @@ class TodoRepositoryAdapterTest {
   @BeforeEach
   void setUp() {
     base = Instant.parse("2026-01-01T00:00:00Z");
-    adapter.save(todo("Write report", TodoStatus.TODO, Priority.HIGH, base));
-    adapter.save(todo("Read book", TodoStatus.DONE, Priority.LOW, base.plus(1, ChronoUnit.HOURS)));
+    adapter.save(todo(OWNER_ID, "Write report", TodoStatus.TODO, Priority.HIGH, base));
     adapter.save(
-        todo("Report bug", TodoStatus.TODO, Priority.MEDIUM, base.plus(2, ChronoUnit.HOURS)));
+        todo(OWNER_ID, "Read book", TodoStatus.DONE, Priority.LOW, base.plus(1, ChronoUnit.HOURS)));
+    adapter.save(
+        todo(
+            OWNER_ID,
+            "Report bug",
+            TodoStatus.TODO,
+            Priority.MEDIUM,
+            base.plus(2, ChronoUnit.HOURS)));
+    adapter.save(todo(OTHER_OWNER_ID, "Other owner task", TodoStatus.TODO, Priority.HIGH, base));
   }
 
   @Test
-  void saveAndFindByIdRoundTrips() {
-    Todo saved = adapter.save(todo("Persist me", TodoStatus.TODO, Priority.LOW, base));
+  void saveAndFindByIdForOwnerRoundTrips() {
+    Todo saved = adapter.save(todo(OWNER_ID, "Persist me", TodoStatus.TODO, Priority.LOW, base));
 
-    Optional<Todo> found = adapter.findById(saved.getId());
+    Optional<Todo> found = adapter.findByIdAndOwnerId(saved.getId(), OWNER_ID);
 
     assertThat(found).isPresent();
     assertThat(found.get().getTitle()).isEqualTo("Persist me");
+    assertThat(found.get().getOwnerId()).isEqualTo(OWNER_ID);
   }
 
   @Test
-  void searchFiltersByStatus() {
+  void findByIdForOtherOwnerReturnsEmpty() {
+    Todo saved = adapter.save(todo(OWNER_ID, "Owned", TodoStatus.TODO, Priority.LOW, base));
+
+    assertThat(adapter.findByIdAndOwnerId(saved.getId(), OTHER_OWNER_ID)).isEmpty();
+  }
+
+  @Test
+  void searchOnlyReturnsOwnerTodos() {
     PageResult<Todo> result =
         adapter.search(
-            new TodoQuery(TodoStatus.DONE, null, null, 0, 10, "createdAt", SortDirection.DESC));
+            new TodoQuery(OWNER_ID, null, null, null, 0, 10, "createdAt", SortDirection.DESC));
+
+    assertThat(result.totalElements()).isEqualTo(3);
+    assertThat(result.content()).extracting(Todo::getOwnerId).containsOnly(OWNER_ID);
+  }
+
+  @Test
+  void searchFiltersByStatusWithinOwner() {
+    PageResult<Todo> result =
+        adapter.search(
+            new TodoQuery(
+                OWNER_ID, TodoStatus.DONE, null, null, 0, 10, "createdAt", SortDirection.DESC));
 
     assertThat(result.content()).hasSize(1);
     assertThat(result.content().getFirst().getTitle()).isEqualTo("Read book");
   }
 
   @Test
-  void searchByTitleIsCaseInsensitive() {
+  void searchByTitleIsCaseInsensitiveWithinOwner() {
     PageResult<Todo> result =
-        adapter.search(new TodoQuery(null, null, "REPORT", 0, 10, "createdAt", SortDirection.DESC));
+        adapter.search(
+            new TodoQuery(OWNER_ID, null, null, "REPORT", 0, 10, "createdAt", SortDirection.DESC));
 
     assertThat(result.content()).hasSize(2);
   }
 
   @Test
-  void searchFiltersByPriority() {
+  void searchFiltersByPriorityWithinOwner() {
     PageResult<Todo> result =
         adapter.search(
-            new TodoQuery(null, Priority.HIGH, null, 0, 10, "createdAt", SortDirection.DESC));
+            new TodoQuery(
+                OWNER_ID, null, Priority.HIGH, null, 0, 10, "createdAt", SortDirection.DESC));
 
     assertThat(result.content()).hasSize(1);
     assertThat(result.content().getFirst().getTitle()).isEqualTo("Write report");
@@ -78,7 +110,8 @@ class TodoRepositoryAdapterTest {
   @Test
   void searchPaginatesAndSortsByCreatedAtDesc() {
     PageResult<Todo> firstPage =
-        adapter.search(new TodoQuery(null, null, null, 0, 2, "createdAt", SortDirection.DESC));
+        adapter.search(
+            new TodoQuery(OWNER_ID, null, null, null, 0, 2, "createdAt", SortDirection.DESC));
 
     assertThat(firstPage.totalElements()).isEqualTo(3);
     assertThat(firstPage.totalPages()).isEqualTo(2);
@@ -87,16 +120,20 @@ class TodoRepositoryAdapterTest {
   }
 
   @Test
-  void deleteRemovesTodo() {
-    Todo saved = adapter.save(todo("Delete me", TodoStatus.TODO, Priority.LOW, base));
+  void existsAndDeleteAreOwnerScoped() {
+    Todo saved = adapter.save(todo(OWNER_ID, "Delete me", TodoStatus.TODO, Priority.LOW, base));
+
+    assertThat(adapter.existsByIdAndOwnerId(saved.getId(), OTHER_OWNER_ID)).isFalse();
+    assertThat(adapter.existsByIdAndOwnerId(saved.getId(), OWNER_ID)).isTrue();
 
     adapter.deleteById(saved.getId());
 
-    assertThat(adapter.existsById(saved.getId())).isFalse();
+    assertThat(adapter.existsByIdAndOwnerId(saved.getId(), OWNER_ID)).isFalse();
   }
 
-  private static Todo todo(String title, TodoStatus status, Priority priority, Instant createdAt) {
+  private static Todo todo(
+      UUID ownerId, String title, TodoStatus status, Priority priority, Instant createdAt) {
     return Todo.restore(
-        UUID.randomUUID(), title, null, status, priority, null, createdAt, createdAt);
+        UUID.randomUUID(), ownerId, title, null, status, priority, null, createdAt, createdAt);
   }
 }

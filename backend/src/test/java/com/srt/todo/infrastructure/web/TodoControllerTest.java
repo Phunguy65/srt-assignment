@@ -3,6 +3,7 @@ package com.srt.todo.infrastructure.web;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -20,18 +21,28 @@ import com.srt.todo.domain.exception.TodoNotFoundException;
 import com.srt.todo.domain.model.Priority;
 import com.srt.todo.domain.model.Todo;
 import com.srt.todo.domain.port.PageResult;
+import com.srt.todo.infrastructure.security.CurrentUserResolver;
+import com.srt.todo.infrastructure.security.SecurityConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(TodoController.class)
+@Import(SecurityConfig.class)
+@ActiveProfiles("test")
 class TodoControllerTest {
+
+  private static final UUID OWNER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
 
   @Autowired private MockMvc mockMvc;
 
@@ -41,13 +52,25 @@ class TodoControllerTest {
   @MockitoBean private UpdateTodo updateTodo;
   @MockitoBean private ToggleTodoStatus toggleTodoStatus;
   @MockitoBean private DeleteTodo deleteTodo;
+  @MockitoBean private CurrentUserResolver currentUserResolver;
+  @MockitoBean private JwtDecoder jwtDecoder;
+
+  @BeforeEach
+  void setUp() {
+    when(currentUserResolver.requireCurrentUserId()).thenReturn(OWNER_ID);
+  }
+
+  @Test
+  void listRequiresAuthentication() throws Exception {
+    mockMvc.perform(get("/api/todos")).andExpect(status().isUnauthorized());
+  }
 
   @Test
   void listReturnsPageEnvelope() throws Exception {
     when(listTodos.list(any())).thenReturn(new PageResult<>(List.of(sampleTodo()), 0, 10, 1, 1));
 
     mockMvc
-        .perform(get("/api/todos"))
+        .perform(get("/api/todos").with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content").isArray())
         .andExpect(jsonPath("$.page").value(0))
@@ -63,6 +86,7 @@ class TodoControllerTest {
     mockMvc
         .perform(
             post("/api/todos")
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString())))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Buy milk\",\"priority\":\"LOW\"}"))
         .andExpect(status().isCreated())
@@ -73,7 +97,10 @@ class TodoControllerTest {
   void createWithBlankTitleReturns400WithFieldError() throws Exception {
     mockMvc
         .perform(
-            post("/api/todos").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"\"}"))
+            post("/api/todos")
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.status").value(400))
         .andExpect(jsonPath("$.fieldErrors[0].field").value("title"));
@@ -85,6 +112,7 @@ class TodoControllerTest {
     mockMvc
         .perform(
             post("/api/todos")
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString())))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"" + longTitle + "\"}"))
         .andExpect(status().isBadRequest())
@@ -96,6 +124,7 @@ class TodoControllerTest {
     mockMvc
         .perform(
             post("/api/todos")
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString())))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Task\",\"priority\":\"URGENT\"}"))
         .andExpect(status().isBadRequest())
@@ -103,12 +132,14 @@ class TodoControllerTest {
   }
 
   @Test
-  void getByIdReturns404WhenMissing() throws Exception {
+  void getByIdReturns404WhenNotOwnedOrMissing() throws Exception {
     UUID id = UUID.randomUUID();
-    when(getTodo.getById(id)).thenThrow(new TodoNotFoundException(id));
+    when(getTodo.getByIdForOwner(id, OWNER_ID)).thenThrow(new TodoNotFoundException(id));
 
     mockMvc
-        .perform(get("/api/todos/" + id))
+        .perform(
+            get("/api/todos/" + id)
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString()))))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.status").value(404))
         .andExpect(jsonPath("$.message").exists());
@@ -117,10 +148,12 @@ class TodoControllerTest {
   @Test
   void toggleReturnsUpdatedTodo() throws Exception {
     Todo todo = sampleTodo();
-    when(toggleTodoStatus.toggle(todo.getId())).thenReturn(todo);
+    when(toggleTodoStatus.toggle(todo.getId(), OWNER_ID)).thenReturn(todo);
 
     mockMvc
-        .perform(patch("/api/todos/" + todo.getId() + "/status"))
+        .perform(
+            patch("/api/todos/" + todo.getId() + "/status")
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(todo.getId().toString()));
   }
@@ -129,16 +162,22 @@ class TodoControllerTest {
   void deleteReturns204() throws Exception {
     UUID id = UUID.randomUUID();
 
-    mockMvc.perform(delete("/api/todos/" + id)).andExpect(status().isNoContent());
+    mockMvc
+        .perform(
+            delete("/api/todos/" + id)
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString()))))
+        .andExpect(status().isNoContent());
   }
 
   @Test
-  void deleteReturns404WhenMissing() throws Exception {
+  void deleteReturns404WhenNotOwnedOrMissing() throws Exception {
     UUID id = UUID.randomUUID();
-    doThrow(new TodoNotFoundException(id)).when(deleteTodo).delete(id);
+    doThrow(new TodoNotFoundException(id)).when(deleteTodo).delete(id, OWNER_ID);
 
     mockMvc
-        .perform(delete("/api/todos/" + id))
+        .perform(
+            delete("/api/todos/" + id)
+                .with(jwt().jwt(builder -> builder.subject(OWNER_ID.toString()))))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.status").value(404));
   }
@@ -146,6 +185,7 @@ class TodoControllerTest {
   private static Todo sampleTodo() {
     return Todo.restore(
         UUID.randomUUID(),
+        OWNER_ID,
         "Sample task",
         "desc",
         com.srt.todo.domain.model.TodoStatus.TODO,
