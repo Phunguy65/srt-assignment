@@ -200,12 +200,17 @@ export default function TodoManager() {
   };
 
   const handleToggle = async (todo: Todo) => {
+    const nextStatus: TodoStatus = todo.status === "DONE" ? "TODO" : "DONE";
     setTogglingId(todo.id);
+    setTodos((prev) =>
+      prev.map((item) => (item.id === todo.id ? { ...item, status: nextStatus } : item))
+    );
     try {
-      await todoApi.toggleStatus(todo.id);
+      const updated = await todoApi.toggleStatus(todo.id);
+      setTodos((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       message.success("Status updated");
-      refetch();
     } catch (cause) {
+      setTodos((prev) => prev.map((item) => (item.id === todo.id ? todo : item)));
       message.error(cause instanceof ApiError ? cause.message : "Failed to update status");
     } finally {
       setTogglingId(null);

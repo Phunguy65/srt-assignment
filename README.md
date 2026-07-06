@@ -106,6 +106,36 @@ docker compose down          # keep data
 docker compose down -v       # also remove the database volume
 ```
 
+## Seeding Test Data
+
+`scripts/seed-test-account.sql` creates a test account with 100 todos to exercise
+server-side pagination (10 pages at the default size of 10). Statuses and priorities
+are interleaved so status/priority filtering can be tested alongside pagination.
+
+Test account credentials:
+
+| Field    | Value                |
+| -------- | -------------------- |
+| Email    | `tester@example.com` |
+| Username | `tester`             |
+| Password | `Password123!`       |
+
+Run the seed (Docker Compose Postgres):
+
+```bash
+docker compose exec -T postgres psql -U todo -d todo < scripts/seed-test-account.sql
+```
+
+Run the seed (local Postgres):
+
+```bash
+psql "postgresql://todo:todo@localhost:5432/todo" -f scripts/seed-test-account.sql
+```
+
+The script is idempotent: it upserts the user and replaces that user's todos, so it
+always results in exactly 100 todos no matter how many times you run it. The seeded
+credentials are for local development and testing only.
+
 ## API Overview
 
 Base URL: `/api/todos`
